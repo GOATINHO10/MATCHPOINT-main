@@ -1,0 +1,1553 @@
+﻿
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\gold_schema.yml ==========
+version: 2
+
+models:
+  # ==================== DIMENSIONS ====================
+
+  - name: dim_sources
+    description: >
+      Conformed dimension of all eight approved MATCHPOINT data sources (Data Contract v3.0.0)
+      with deterministic authority rank, collection approach, and listing/canonical counts.
+    columns:
+      - name: source_name
+        data_tests:
+          - unique
+          - not_null
+          - accepted_values:
+              values:
+                - wuzzuf
+                - forasna
+                - egyincs
+                - itida
+                - nti
+                - bayt
+                - devpost
+                - un_volunteers
+      - name: source_display_name
+        data_tests:
+          - not_null
+      - name: source_authority_rank
+        data_tests:
+          - unique
+          - not_null
+      - name: source_listing_count
+        data_tests:
+          - not_null
+      - name: canonical_participating_count
+        data_tests:
+          - not_null
+      - name: canonical_primary_count
+        data_tests:
+          - not_null
+
+  - name: dim_organizations
+    description: >
+      Conformed Gold dimension of standardized organizations with canonical opportunity counts.
+      Secondary organizations observed only on non-primary merged listings are retained for full
+      Silver lineage parity with has_canonical_opportunities = FALSE and canonical_opportunity_count = 0.
+    columns:
+      - name: organization_key
+        data_tests:
+          - unique
+          - not_null
+      - name: organization_name
+        data_tests:
+          - not_null
+      - name: is_alias_mapped
+        data_tests:
+          - not_null
+      - name: canonical_opportunity_count
+        data_tests:
+          - not_null
+      - name: has_canonical_opportunities
+        description: "TRUE when this organization is the primary organization of at least one canonical opportunity."
+        data_tests:
+          - not_null
+
+  - name: dim_locations
+    description: >
+      Conformed Gold dimension of opportunity locations (strictly separated from organization
+      headquarters, work modes, and applicant geographic eligibility). Secondary locations observed
+      only on non-primary merged listings are retained for Silver lineage parity with
+      has_canonical_opportunities = FALSE and canonical_opportunity_count = 0.
+    columns:
+      - name: location_key
+        data_tests:
+          - unique
+          - not_null
+      - name: location_display
+        data_tests:
+          - not_null
+      - name: is_online_location_label
+        data_tests:
+          - not_null
+      - name: canonical_opportunity_count
+        data_tests:
+          - not_null
+      - name: has_canonical_opportunities
+        description: "TRUE when this location is the primary location of at least one canonical opportunity."
+        data_tests:
+          - not_null
+
+  - name: dim_skills
+    description: "Conformed Gold dimension of candidate skills (ADR-007) with deduplicated canonical opportunity counts."
+    columns:
+      - name: skill_key
+        data_tests:
+          - unique
+          - not_null
+      - name: skill_name
+        data_tests:
+          - not_null
+      - name: is_candidate_skill
+        data_tests:
+          - not_null
+      - name: canonical_opportunity_count
+        data_tests:
+          - not_null
+
+  - name: dim_categories
+    description: "Conformed Gold dimension of opportunity categories kept separate from required_skills (ADR-007)."
+    columns:
+      - name: category_key
+        data_tests:
+          - unique
+          - not_null
+      - name: category_name
+        data_tests:
+          - not_null
+      - name: canonical_opportunity_count
+        data_tests:
+          - not_null
+
+  - name: dim_dates
+    description: >
+      Bounded conformed UTC calendar dimension (2020-01-01 through CURRENT_DATE + 5 years)
+      unioned with all genuinely observed fact dates outside that window to prevent outlier
+      dates (e.g. 1970-01-01, 9999-12-31) from generating millions of calendar rows while
+      guaranteeing 100% FK resolvability.
+    columns:
+      - name: date_key
+        data_tests:
+          - unique
+          - not_null
+      - name: calendar_date
+        data_tests:
+          - unique
+          - not_null
+      - name: year
+        data_tests:
+          - not_null
+      - name: month
+        data_tests:
+          - not_null
+      - name: is_egypt_weekend
+        data_tests:
+          - not_null
+      - name: is_within_standard_calendar_range
+        description: "FALSE for genuinely observed outlier dates outside the bounded standard calendar spine."
+        data_tests:
+          - not_null
+
+  # ==================== FACTS & BRIDGES ====================
+
+  - name: fct_opportunities
+    description: >
+      Canonical opportunity fact table (1 row per unique canonical opportunity_id). Enforces
+      consistent deduplicated opportunity counting for Backend APIs, ClickHouse, and Power BI.
+    columns:
+      - name: opportunity_id
+        data_tests:
+          - unique
+          - not_null
+      - name: primary_source_listing_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              to: ref('fct_opportunity_sources')
+              field: source_listing_id
+      - name: primary_source_name
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_sources')
+              field: source_name
+      - name: organization_key
+        data_tests:
+          - relationships:
+              to: ref('dim_organizations')
+              field: organization_key
+              config:
+                where: "organization_key IS NOT NULL"
+      - name: location_key
+        data_tests:
+          - relationships:
+              to: ref('dim_locations')
+              field: location_key
+              config:
+                where: "location_key IS NOT NULL"
+      - name: published_date_key
+        data_tests:
+          - relationships:
+              to: ref('dim_dates')
+              field: date_key
+              config:
+                where: "published_date_key IS NOT NULL"
+      - name: deadline_date_key
+        data_tests:
+          - relationships:
+              to: ref('dim_dates')
+              field: date_key
+              config:
+                where: "deadline_date_key IS NOT NULL"
+      - name: first_seen_date_key
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_dates')
+              field: date_key
+      - name: last_seen_date_key
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_dates')
+              field: date_key
+      - name: title
+        data_tests:
+          - not_null
+      - name: opportunity_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              values:
+                - job
+                - internship
+                - graduate_program
+                - training
+                - scholarship
+                - competition
+                - hackathon
+                - freelance
+                - volunteering
+                - event
+      - name: effective_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [active, expired, closed, unknown]
+      - name: source_count
+        data_tests:
+          - not_null
+      - name: is_active
+        data_tests:
+          - not_null
+      - name: is_multi_source
+        data_tests:
+          - not_null
+      - name: has_source_attribute_conflicts
+        data_tests:
+          - not_null
+      - name: all_source_urls
+        data_tests:
+          - not_null
+
+  - name: fct_opportunity_sources
+    description: >
+      Source attribution and deduplication audit fact table (1 row per source_listing_id)
+      preserving original source links, matching methods, and primary-source flags.
+    columns:
+      - name: source_listing_id
+        data_tests:
+          - unique
+          - not_null
+      - name: opportunity_id
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('fct_opportunities')
+              field: opportunity_id
+      - name: source_name
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_sources')
+              field: source_name
+      - name: source_url
+        data_tests:
+          - not_null
+      - name: match_method
+        data_tests:
+          - not_null
+          - accepted_values:
+              values:
+                - direct_cross_source_url
+                - shared_external_application_url
+                - multi_signal_composite
+                - singleton
+                - singleton_ambiguous_composite
+                - singleton_transitive_conflict
+      - name: is_primary_source
+        data_tests:
+          - not_null
+
+  - name: bridge_opportunity_skills
+    description: "Canonical deduplicated opportunity-to-skill bridge table."
+    columns:
+      - name: opportunity_skill_id
+        data_tests:
+          - unique
+          - not_null
+      - name: opportunity_id
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('fct_opportunities')
+              field: opportunity_id
+      - name: skill_key
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_skills')
+              field: skill_key
+      - name: skill_source_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [explicit_source_tag, extracted]
+
+  - name: bridge_opportunity_categories
+    description: "Canonical deduplicated opportunity-to-category bridge table (separate from skills per ADR-007)."
+    columns:
+      - name: opportunity_category_id
+        data_tests:
+          - unique
+          - not_null
+      - name: opportunity_id
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('fct_opportunities')
+              field: opportunity_id
+      - name: category_key
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_categories')
+              field: category_key
+
+  - name: bridge_opportunity_work_modes
+    description: "Canonical opportunity-to-work-mode bridge table."
+    columns:
+      - name: opportunity_work_mode_id
+        data_tests:
+          - unique
+          - not_null
+      - name: opportunity_id
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('fct_opportunities')
+              field: opportunity_id
+      - name: work_mode
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [on_site, remote, hybrid, unknown]
+
+  - name: bridge_opportunity_employment_types
+    description: "Canonical opportunity-to-employment-type bridge table."
+    columns:
+      - name: opportunity_employment_type_id
+        data_tests:
+          - unique
+          - not_null
+      - name: opportunity_id
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('fct_opportunities')
+              field: opportunity_id
+      - name: employment_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [full_time, part_time, contract, temporary, freelance, unknown]
+
+  - name: fct_collection_runs
+    description: >
+      Collection pipeline execution and data quality telemetry fact table built from
+      stg_bronze__collection_runs and stg_bronze__invalid_records. Preserves reported run
+      counters (records_invalid) separately from persisted_invalid_record_count alongside an
+      explicit audit diff and anomaly flag (exact ingestion counter semantics remain pending
+      finalization in Mahmoud's persistent storage module).
+    columns:
+      - name: run_id
+        data_tests:
+          - unique
+          - not_null
+      - name: source_name
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_sources')
+              field: source_name
+      - name: started_date_key
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_dates')
+              field: date_key
+      - name: run_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [running, completed, partial, failed, aborted]
+      - name: persisted_invalid_record_count
+        data_tests:
+          - not_null
+      - name: persisted_vs_reported_invalid_diff
+        description: "persisted_invalid_record_count - records_invalid; tracks divergence between run counters and retained invalid rows."
+        data_tests:
+          - not_null
+      - name: has_invalid_counter_anomaly
+        description: "TRUE when reported records_invalid exceeds records_received (invalid_record_rate is nulled)."
+        data_tests:
+          - not_null
+
+  # ==================== ANALYTICAL MARTS ====================
+
+  - name: mart_opportunities_by_source
+    description: >
+      Source contribution, multi-source overlap, lifecycle distribution, and run quality metrics across all eight sources.
+      ADDITIVITY RULE: primary_* columns are strictly ADDITIVE across all eight sources (sum = gold.fct_opportunities).
+      *_contributed_* columns are NON-ADDITIVE across sources because multi-source opportunities contribute to each participating source.
+    columns:
+      - name: source_name
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              to: ref('dim_sources')
+              field: source_name
+      - name: total_source_listings
+        data_tests:
+          - not_null
+      - name: canonical_opportunities_contributed
+        description: "NON-ADDITIVE across sources: distinct canonical opportunities with at least one listing from this source."
+        data_tests:
+          - not_null
+      - name: primary_canonical_opportunities
+        description: "STRICTLY ADDITIVE across sources: canonical opportunities where this source is primary (sum = fct_opportunities count)."
+        data_tests:
+          - not_null
+      - name: primary_active_opportunities
+        description: "STRICTLY ADDITIVE across sources: active canonical opportunities where this source is primary."
+        data_tests:
+          - not_null
+      - name: primary_expired_opportunities
+        description: "STRICTLY ADDITIVE across sources: expired canonical opportunities where this source is primary."
+        data_tests:
+          - not_null
+      - name: primary_closed_opportunities
+        description: "STRICTLY ADDITIVE across sources: closed canonical opportunities where this source is primary."
+        data_tests:
+          - not_null
+      - name: primary_unknown_opportunities
+        description: "STRICTLY ADDITIVE across sources: unknown-status canonical opportunities where this source is primary."
+        data_tests:
+          - not_null
+      - name: active_contributed_opportunities
+        description: "NON-ADDITIVE across sources: active canonical opportunities contributed by this source."
+        data_tests:
+          - not_null
+      - name: expired_contributed_opportunities
+        description: "NON-ADDITIVE across sources: expired canonical opportunities contributed by this source."
+        data_tests:
+          - not_null
+      - name: closed_contributed_opportunities
+        description: "NON-ADDITIVE across sources: closed canonical opportunities contributed by this source."
+        data_tests:
+          - not_null
+      - name: unknown_contributed_opportunities
+        description: "NON-ADDITIVE across sources: unknown-status canonical opportunities contributed by this source."
+        data_tests:
+          - not_null
+
+  - name: mart_opportunities_by_category
+    description: "Canonical opportunity counts by normalized category and lifecycle status (NON-ADDITIVE across categories for multi-category opportunities)."
+    columns:
+      - name: category_key
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              to: ref('dim_categories')
+              field: category_key
+      - name: canonical_opportunity_count
+        data_tests:
+          - not_null
+
+  - name: mart_opportunities_by_location
+    description: >
+      Canonical opportunity counts by standardized opportunity location and lifecycle status,
+      including an explicit 'unreported' bucket (is_unreported_location = TRUE) for opportunities
+      with NULL location_key so total counts reconcile 100% with gold.fct_opportunities.
+    columns:
+      - name: location_key
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              to: ref('dim_locations')
+              field: location_key
+              config:
+                where: "NOT is_unreported_location"
+      - name: is_unreported_location
+        data_tests:
+          - not_null
+      - name: canonical_opportunity_count
+        data_tests:
+          - not_null
+
+  - name: mart_opportunities_by_work_mode
+    description: >
+      Canonical opportunity counts by opportunity_type and work_mode (replaces the former Cartesian arrangement mart).
+      NON-ADDITIVE across work_mode rows for the same opportunity_type because one opportunity may support multiple
+      work modes (ADR-002). Use gold.fct_opportunities for grand totals. 'unreported' covers NULL or empty [] arrays.
+    columns:
+      - name: work_mode_bucket_key
+        data_tests:
+          - unique
+          - not_null
+      - name: opportunity_type
+        data_tests:
+          - not_null
+      - name: work_mode
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [on_site, remote, hybrid, unknown, unreported]
+      - name: opportunities_with_work_mode_count
+        description: "NON-ADDITIVE across work_mode values within an opportunity_type."
+        data_tests:
+          - not_null
+
+  - name: mart_opportunities_by_employment_type
+    description: >
+      Canonical opportunity counts by opportunity_type and employment_type (replaces the former Cartesian arrangement mart).
+      NON-ADDITIVE across employment_type rows for the same opportunity_type because one opportunity may support multiple
+      employment types (ADR-001). Use gold.fct_opportunities for grand totals. 'unreported' covers NULL or empty [] arrays.
+    columns:
+      - name: employment_type_bucket_key
+        data_tests:
+          - unique
+          - not_null
+      - name: opportunity_type
+        data_tests:
+          - not_null
+      - name: employment_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [full_time, part_time, contract, temporary, freelance, unknown, unreported]
+      - name: opportunities_with_employment_type_count
+        description: "NON-ADDITIVE across employment_type values within an opportunity_type."
+        data_tests:
+          - not_null
+
+  - name: mart_skill_demand
+    description: "Most demanded candidate skills ranked by deduplicated canonical opportunity count."
+    columns:
+      - name: skill_key
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              to: ref('dim_skills')
+              field: skill_key
+      - name: skill_name
+        data_tests:
+          - not_null
+      - name: canonical_opportunity_count
+        data_tests:
+          - not_null
+
+  - name: mart_opportunity_lifecycle_trends
+    description: "Canonical opportunity publication and lifecycle trends strictly for reliable exact/date_only publication dates."
+    columns:
+      - name: trend_bucket_key
+        data_tests:
+          - unique
+          - not_null
+      - name: published_date_key
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_dates')
+              field: date_key
+      - name: opportunity_type
+        data_tests:
+          - not_null
+      - name: effective_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [active, expired, closed, unknown]
+      - name: canonical_opportunity_count
+        data_tests:
+          - not_null
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\dimensions\dim_categories.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['category_key'], 'unique': True}
+        ]
+    )
+}}
+
+WITH canonical_stats AS (
+    SELECT
+        bc.category_key,
+        COUNT(DISTINCT bc.opportunity_id) AS canonical_opportunity_count,
+        COUNT(DISTINCT bc.opportunity_id) FILTER (WHERE o.is_active) AS active_opportunity_count
+    FROM {{ ref('bridge_opportunity_categories') }} bc
+    INNER JOIN {{ ref('fct_opportunities') }} o
+        ON bc.opportunity_id = o.opportunity_id
+    GROUP BY bc.category_key
+)
+
+SELECT
+    c.category_key,
+    c.category_name,
+    c.observed_raw_categories,
+    c.source_listing_count,
+    COALESCE(cs.canonical_opportunity_count, 0) AS canonical_opportunity_count,
+    COALESCE(cs.active_opportunity_count, 0) AS active_opportunity_count
+
+FROM {{ ref('silver_categories') }} c
+LEFT JOIN canonical_stats cs
+    ON c.category_key = cs.category_key
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\dimensions\dim_dates.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['date_key'], 'unique': True},
+            {'columns': ['calendar_date'], 'unique': True}
+        ]
+    )
+}}
+
+-- Bounded calendar dimension protecting against extreme outlier dates (e.g. 1970-01-01, 2099-12-31, 9999-12-31)
+-- while preserving 100% FK resolvability by unioning all genuinely observed fact dates outside the spine.
+
+WITH standard_bounds AS (
+    SELECT
+        DATE '2020-01-01' AS spine_start,
+        ((CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::DATE + INTERVAL '5 years')::DATE AS spine_end
+),
+
+standard_spine AS (
+    SELECT
+        GENERATE_SERIES(spine_start, spine_end, INTERVAL '1 day')::DATE AS calendar_date
+    FROM standard_bounds
+),
+
+observed_dates AS (
+    SELECT (published_at AT TIME ZONE 'UTC')::DATE AS calendar_date
+    FROM {{ ref('fct_opportunities') }}
+    WHERE published_date_key IS NOT NULL
+
+    UNION
+
+    SELECT (deadline AT TIME ZONE 'UTC')::DATE AS calendar_date
+    FROM {{ ref('fct_opportunities') }}
+    WHERE deadline_date_key IS NOT NULL
+
+    UNION
+
+    SELECT (first_seen_at AT TIME ZONE 'UTC')::DATE AS calendar_date
+    FROM {{ ref('fct_opportunities') }}
+
+    UNION
+
+    SELECT (last_seen_at AT TIME ZONE 'UTC')::DATE AS calendar_date
+    FROM {{ ref('fct_opportunities') }}
+
+    UNION
+
+    SELECT (started_at AT TIME ZONE 'UTC')::DATE AS calendar_date
+    FROM {{ ref('fct_collection_runs') }}
+),
+
+all_dates AS (
+    SELECT calendar_date FROM standard_spine
+    UNION
+    SELECT calendar_date FROM observed_dates
+)
+
+SELECT
+    CAST(TO_CHAR(a.calendar_date, 'YYYYMMDD') AS INTEGER) AS date_key,
+    a.calendar_date,
+    EXTRACT(YEAR FROM a.calendar_date)::INTEGER AS year,
+    EXTRACT(QUARTER FROM a.calendar_date)::INTEGER AS quarter,
+    EXTRACT(MONTH FROM a.calendar_date)::INTEGER AS month,
+    BTRIM(TO_CHAR(a.calendar_date, 'Month')) AS month_name,
+    EXTRACT(WEEK FROM a.calendar_date)::INTEGER AS week_of_year,
+    EXTRACT(DAY FROM a.calendar_date)::INTEGER AS day_of_month,
+    EXTRACT(ISODOW FROM a.calendar_date)::INTEGER AS iso_day_of_week,
+    BTRIM(TO_CHAR(a.calendar_date, 'Day')) AS day_name,
+    -- Egypt standard weekend: Friday (5) and Saturday (6) in ISO day-of-week
+    (EXTRACT(ISODOW FROM a.calendar_date)::INTEGER IN (5, 6)) AS is_egypt_weekend,
+    (a.calendar_date BETWEEN sb.spine_start AND sb.spine_end) AS is_within_standard_calendar_range
+
+FROM all_dates a
+CROSS JOIN standard_bounds sb
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\dimensions\dim_locations.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['location_key'], 'unique': True},
+            {'columns': ['has_canonical_opportunities']}
+        ]
+    )
+}}
+
+-- Conformed opportunity location dimension (strictly opportunity location; separate from
+-- organization headquarters, work_modes, and applicant geographic eligibility).
+-- Secondary-only source locations are retained with canonical_opportunity_count = 0 and
+-- has_canonical_opportunities = FALSE so downstream consumers can filter reliably.
+
+WITH canonical_stats AS (
+    SELECT
+        location_key,
+        COUNT(*) AS canonical_opportunity_count,
+        COUNT(*) FILTER (WHERE is_active) AS active_opportunity_count
+    FROM {{ ref('fct_opportunities') }}
+    WHERE location_key IS NOT NULL
+    GROUP BY location_key
+)
+
+SELECT
+    l.location_key,
+    l.location_display,
+    l.standardized_city,
+    l.standardized_governorate,
+    l.standardized_country,
+    l.country_code,
+    l.is_online_location_label,
+    l.is_standardized_mapping,
+    l.observed_raw_locations,
+    l.source_listing_count,
+    COALESCE(cs.canonical_opportunity_count, 0) AS canonical_opportunity_count,
+    COALESCE(cs.active_opportunity_count, 0) AS active_opportunity_count,
+    (COALESCE(cs.canonical_opportunity_count, 0) > 0) AS has_canonical_opportunities
+
+FROM {{ ref('silver_locations') }} l
+LEFT JOIN canonical_stats cs
+    ON l.location_key = cs.location_key
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\dimensions\dim_organizations.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['organization_key'], 'unique': True},
+            {'columns': ['has_canonical_opportunities']}
+        ]
+    )
+}}
+
+WITH canonical_stats AS (
+    SELECT
+        organization_key,
+        COUNT(*) AS canonical_opportunity_count,
+        COUNT(*) FILTER (WHERE is_active) AS active_opportunity_count
+    FROM {{ ref('fct_opportunities') }}
+    WHERE organization_key IS NOT NULL
+    GROUP BY organization_key
+)
+
+SELECT
+    o.organization_key,
+    o.organization_name,
+    o.is_alias_mapped,
+    o.observed_raw_names,
+    o.source_listing_count,
+    COALESCE(cs.canonical_opportunity_count, 0) AS canonical_opportunity_count,
+    COALESCE(cs.active_opportunity_count, 0) AS active_opportunity_count,
+    (COALESCE(cs.canonical_opportunity_count, 0) > 0) AS has_canonical_opportunities
+
+FROM {{ ref('silver_organizations') }} o
+LEFT JOIN canonical_stats cs
+    ON o.organization_key = cs.organization_key
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\dimensions\dim_skills.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['skill_key'], 'unique': True}
+        ]
+    )
+}}
+
+WITH canonical_stats AS (
+    SELECT
+        bs.skill_key,
+        COUNT(DISTINCT bs.opportunity_id) AS canonical_opportunity_count,
+        COUNT(DISTINCT bs.opportunity_id) FILTER (WHERE o.is_active) AS active_opportunity_count
+    FROM {{ ref('bridge_opportunity_skills') }} bs
+    INNER JOIN {{ ref('fct_opportunities') }} o
+        ON bs.opportunity_id = o.opportunity_id
+    GROUP BY bs.skill_key
+)
+
+SELECT
+    s.skill_key,
+    s.skill_name,
+    s.skill_group,
+    s.is_alias_mapped,
+    s.is_candidate_skill,
+    s.observed_raw_skills,
+    s.source_listing_count,
+    COALESCE(cs.canonical_opportunity_count, 0) AS canonical_opportunity_count,
+    COALESCE(cs.active_opportunity_count, 0) AS active_opportunity_count
+
+FROM {{ ref('silver_skills') }} s
+LEFT JOIN canonical_stats cs
+    ON s.skill_key = cs.skill_key
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\dimensions\dim_sources.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['source_name'], 'unique': True},
+            {'columns': ['source_authority_rank'], 'unique': True}
+        ]
+    )
+}}
+
+-- Conformed dimension of all eight approved MATCHPOINT data sources from shared supported_sources.csv seed.
+
+WITH source_listing_stats AS (
+    SELECT
+        source_name,
+        COUNT(*) AS source_listing_count,
+        COUNT(DISTINCT opportunity_id) AS canonical_participating_count,
+        COUNT(*) FILTER (WHERE is_primary_source) AS canonical_primary_count,
+        MIN(first_seen_at) AS earliest_seen_at,
+        MAX(last_seen_at) AS latest_seen_at
+    FROM {{ ref('fct_opportunity_sources') }}
+    GROUP BY source_name
+),
+
+run_stats AS (
+    SELECT
+        source_name,
+        COUNT(*) AS total_collection_runs,
+        COUNT(*) FILTER (WHERE is_completed) AS completed_collection_runs,
+        MAX(started_at) AS latest_run_started_at
+    FROM {{ ref('fct_collection_runs') }}
+    GROUP BY source_name
+)
+
+SELECT
+    s.source_name,
+    s.source_display_name,
+    s.source_authority_rank,
+    s.collection_approach,
+    COALESCE(ls.source_listing_count, 0) AS source_listing_count,
+    COALESCE(ls.canonical_participating_count, 0) AS canonical_participating_count,
+    COALESCE(ls.canonical_primary_count, 0) AS canonical_primary_count,
+    COALESCE(rs.total_collection_runs, 0) AS total_collection_runs,
+    COALESCE(rs.completed_collection_runs, 0) AS completed_collection_runs,
+    ls.earliest_seen_at,
+    ls.latest_seen_at,
+    rs.latest_run_started_at
+
+FROM {{ ref('supported_sources') }} s
+LEFT JOIN source_listing_stats ls
+    ON s.source_name = ls.source_name
+LEFT JOIN run_stats rs
+    ON s.source_name = rs.source_name
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\facts\bridge_opportunity_categories.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['opportunity_category_id'], 'unique': True},
+            {'columns': ['opportunity_id']},
+            {'columns': ['category_key']}
+        ]
+    )
+}}
+
+-- Canonical opportunity-to-category bridge deduplicated across merged sources (kept separate from skills per ADR-007).
+
+WITH grouped AS (
+    SELECT
+        os.opportunity_id,
+        lc.category_key,
+        MIN(lc.category_name) AS category_name,
+        COUNT(DISTINCT os.source_listing_id) AS supporting_source_count
+    FROM {{ ref('silver_opportunity_sources') }} os
+    INNER JOIN {{ ref('silver_listing_categories') }} lc
+        ON os.source_listing_id = lc.source_listing_id
+    GROUP BY
+        os.opportunity_id,
+        lc.category_key
+)
+
+SELECT
+    {{ deterministic_sha256_key(["opportunity_id", "category_key"]) }} AS opportunity_category_id,
+    opportunity_id,
+    category_key,
+    category_name,
+    supporting_source_count
+FROM grouped
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\facts\bridge_opportunity_employment_types.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['opportunity_employment_type_id'], 'unique': True},
+            {'columns': ['opportunity_id']},
+            {'columns': ['employment_type']}
+        ]
+    )
+}}
+
+-- Canonical opportunity-to-employment-type bridge expanded from silver_opportunities.employment_types
+-- (which already enforces Data Contract v3.0.0 Â§5.2 'unknown' exclusivity across merged sources).
+
+WITH expanded AS (
+    SELECT DISTINCT
+        o.opportunity_id,
+        LOWER(BTRIM(elem.val)) AS employment_type
+    FROM {{ ref('silver_opportunities') }} o
+    CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS_TEXT(o.employment_types) AS elem(val)
+    WHERE o.employment_types IS NOT NULL
+      AND JSONB_TYPEOF(o.employment_types) = 'array'
+      AND JSONB_ARRAY_LENGTH(o.employment_types) > 0
+      AND NULLIF(BTRIM(elem.val), '') IS NOT NULL
+)
+
+SELECT
+    {{ deterministic_sha256_key(["opportunity_id", "employment_type"]) }} AS opportunity_employment_type_id,
+    opportunity_id,
+    employment_type
+FROM expanded
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\facts\bridge_opportunity_skills.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['opportunity_skill_id'], 'unique': True},
+            {'columns': ['opportunity_id']},
+            {'columns': ['skill_key']}
+        ]
+    )
+}}
+
+-- Canonical opportunity-to-skill bridge deduplicated across merged sources so a skill
+-- listed by multiple sources for the same canonical opportunity is counted once.
+-- Uses explicit precedence (explicit_source_tag > extracted) rather than alphabetical MIN().
+
+WITH grouped AS (
+    SELECT
+        os.opportunity_id,
+        ls.skill_key,
+        MIN(ls.skill_name) AS skill_name,
+        MIN(ls.skill_group) AS skill_group,
+        BOOL_OR(ls.is_alias_mapped) AS is_alias_mapped,
+        CASE
+            WHEN BOOL_OR(ls.skill_source_type = 'explicit_source_tag') THEN 'explicit_source_tag'
+            ELSE 'extracted'
+        END AS skill_source_type,
+        BOOL_AND(ls.is_candidate_skill) AS is_candidate_skill,
+        COUNT(DISTINCT os.source_listing_id) AS supporting_source_count
+    FROM {{ ref('silver_opportunity_sources') }} os
+    INNER JOIN {{ ref('silver_listing_skills') }} ls
+        ON os.source_listing_id = ls.source_listing_id
+    GROUP BY
+        os.opportunity_id,
+        ls.skill_key
+)
+
+SELECT
+    {{ deterministic_sha256_key(["opportunity_id", "skill_key"]) }} AS opportunity_skill_id,
+    opportunity_id,
+    skill_key,
+    skill_name,
+    skill_group,
+    is_alias_mapped,
+    skill_source_type,
+    is_candidate_skill,
+    supporting_source_count
+FROM grouped
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\facts\bridge_opportunity_work_modes.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['opportunity_work_mode_id'], 'unique': True},
+            {'columns': ['opportunity_id']},
+            {'columns': ['work_mode']}
+        ]
+    )
+}}
+
+-- Canonical opportunity-to-work-mode bridge expanded from silver_opportunities.work_modes
+-- (which already enforces Data Contract v3.0.0 Â§5.2 'unknown' exclusivity across merged sources).
+
+WITH expanded AS (
+    SELECT DISTINCT
+        o.opportunity_id,
+        LOWER(BTRIM(elem.val)) AS work_mode
+    FROM {{ ref('silver_opportunities') }} o
+    CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS_TEXT(o.work_modes) AS elem(val)
+    WHERE o.work_modes IS NOT NULL
+      AND JSONB_TYPEOF(o.work_modes) = 'array'
+      AND JSONB_ARRAY_LENGTH(o.work_modes) > 0
+      AND NULLIF(BTRIM(elem.val), '') IS NOT NULL
+)
+
+SELECT
+    {{ deterministic_sha256_key(["opportunity_id", "work_mode"]) }} AS opportunity_work_mode_id,
+    opportunity_id,
+    work_mode
+FROM expanded
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\facts\fct_collection_runs.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['run_id'], 'unique': True},
+            {'columns': ['source_name', 'started_at']}
+        ]
+    )
+}}
+
+-- Operational & data quality telemetry fact table.
+-- Note: r.records_invalid reflects the run-level counter reported by persistent ingestion
+-- (whose exact counter semantics remain pending definition in Mahmoud's storage module),
+-- whereas persisted_invalid_record_count reflects actual rows retained in bronze.invalid_records.
+-- Both are preserved separately along with an explicit audit diff rather than assuming equivalence.
+
+WITH invalid_counts AS (
+    SELECT
+        collection_run_id,
+        COUNT(*) AS persisted_invalid_record_count
+    FROM {{ ref('stg_bronze__invalid_records') }}
+    GROUP BY collection_run_id
+)
+
+SELECT
+    r.run_id,
+    r.source_name,
+    r.collection_scope,
+    r.collection_mode,
+    r.run_status,
+    r.started_at,
+    r.finished_at,
+    CAST(TO_CHAR(r.started_at AT TIME ZONE 'UTC', 'YYYYMMDD') AS INTEGER) AS started_date_key,
+    CASE
+        WHEN r.finished_at IS NOT NULL THEN
+            ROUND(EXTRACT(EPOCH FROM (r.finished_at - r.started_at))::NUMERIC, 2)
+        ELSE NULL
+    END AS run_duration_seconds,
+    r.records_received,
+    r.records_inserted,
+    r.records_updated,
+    r.records_unchanged,
+    r.records_invalid,
+    r.records_stale,
+    r.records_conflicted,
+    COALESCE(ic.persisted_invalid_record_count, 0) AS persisted_invalid_record_count,
+    (COALESCE(ic.persisted_invalid_record_count, 0) - r.records_invalid) AS persisted_vs_reported_invalid_diff,
+    (r.records_invalid > r.records_received) AS has_invalid_counter_anomaly,
+    CASE
+        WHEN r.records_received > 0 AND r.records_invalid <= r.records_received THEN
+            ROUND((r.records_invalid::NUMERIC / r.records_received::NUMERIC), 4)
+        ELSE NULL
+    END AS invalid_record_rate,
+    (r.run_status = 'completed') AS is_completed,
+    (r.run_status IN ('failed', 'aborted')) AS is_failed,
+    r.contract_version,
+    r.hash_version,
+    r.error_message
+
+FROM {{ ref('stg_bronze__collection_runs') }} r
+LEFT JOIN invalid_counts ic
+    ON r.run_id = ic.collection_run_id
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\facts\fct_opportunities.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['opportunity_id'], 'unique': True},
+            {'columns': ['effective_status', 'opportunity_type']},
+            {'columns': ['organization_key']},
+            {'columns': ['location_key']},
+            {'columns': ['primary_source_name']},
+            {'columns': ['published_date_key']}
+        ]
+    )
+}}
+
+SELECT
+    -- Canonical primary key and foreign keys
+    o.opportunity_id,
+    o.primary_source_listing_id,
+    o.primary_source_name,
+    o.primary_source_url,
+    o.organization_key,
+    o.location_key,
+
+    -- Reliable UTC date foreign keys (NULL when date missing or precision uncertain)
+    CASE
+        WHEN o.published_at IS NOT NULL
+             AND o.published_at_precision IN ('exact', 'date_only') THEN
+            CAST(TO_CHAR(o.published_at AT TIME ZONE 'UTC', 'YYYYMMDD') AS INTEGER)
+        ELSE NULL
+    END AS published_date_key,
+    CASE
+        WHEN o.deadline IS NOT NULL
+             AND o.is_deadline_reliable THEN
+            CAST(TO_CHAR(o.deadline AT TIME ZONE 'UTC', 'YYYYMMDD') AS INTEGER)
+        ELSE NULL
+    END AS deadline_date_key,
+    CAST(TO_CHAR(o.first_seen_at AT TIME ZONE 'UTC', 'YYYYMMDD') AS INTEGER) AS first_seen_date_key,
+    CAST(TO_CHAR(o.last_seen_at AT TIME ZONE 'UTC', 'YYYYMMDD') AS INTEGER) AS last_seen_date_key,
+
+    -- Core canonical business attributes
+    o.title,
+    o.organization,
+    o.description,
+    o.opportunity_type,
+    o.location_display,
+    o.standardized_city,
+    o.standardized_governorate,
+    o.standardized_country,
+    o.country_code,
+    o.is_online_location_label,
+    o.applicant_eligibility_raw,
+
+    -- Qualifications and salary measures (never averaged across currencies or periods)
+    o.experience_level,
+    o.experience_level_raw,
+    o.experience_years_min,
+    o.experience_years_max,
+    o.education_level,
+    o.requirements,
+    o.salary_min,
+    o.salary_max,
+    CASE
+        WHEN o.salary_min IS NOT NULL AND o.salary_max IS NOT NULL THEN
+            ROUND(((o.salary_min + o.salary_max) / 2.0)::NUMERIC, 2)
+        ELSE NULL
+    END AS salary_midpoint,
+    o.currency,
+    o.salary_period,
+
+    -- Dates and precision
+    o.published_at,
+    o.published_at_raw,
+    o.published_at_precision,
+    o.deadline,
+    o.deadline_raw,
+    o.deadline_precision,
+    o.is_deadline_reliable,
+
+    -- Lifecycle status and analytical indicator flags
+    o.effective_status,
+    o.primary_effective_status,
+    o.primary_observed_status,
+    o.observed_effective_statuses,
+    o.lifecycle_evaluated_at,
+    (o.effective_status = 'active') AS is_active,
+    (o.effective_status = 'expired') AS is_expired,
+    (o.effective_status = 'closed') AS is_closed,
+    (o.effective_status = 'unknown') AS is_unknown_status,
+    (o.salary_min IS NOT NULL OR o.salary_max IS NOT NULL) AS has_disclosed_salary,
+    (o.source_count > 1) AS is_multi_source,
+
+    -- Source attribution, deduplication count, and conflict transparency
+    o.source_count,
+    o.source_names,
+    o.all_source_urls,
+    o.match_methods_present,
+    o.has_source_attribute_conflicts,
+    o.conflicting_attributes,
+
+    -- Preserved canonical JSONB arrays for Backend / API consumption
+    o.work_modes,
+    o.employment_types,
+    o.categories,
+    o.required_skills,
+
+    -- Lineage timestamps
+    o.first_seen_at,
+    o.last_seen_at,
+    o.latest_collected_at
+
+FROM {{ ref('silver_opportunities') }} o
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\facts\fct_opportunity_sources.sql ==========
+{{
+    config(
+        indexes=[
+            {'columns': ['source_listing_id'], 'unique': True},
+            {'columns': ['opportunity_id']},
+            {'columns': ['source_name']}
+        ]
+    )
+}}
+
+SELECT
+    os.source_listing_id,
+    os.opportunity_id,
+    os.source_name,
+    os.source_opportunity_id,
+    os.source_identity_key,
+    os.source_url,
+    os.external_application_url_raw,
+    os.canonical_anchor_key,
+    os.match_method,
+    os.match_evidence,
+    os.is_primary_source,
+    os.source_authority_rank,
+    os.completeness_score,
+    sl.title AS source_title,
+    sl.organization AS source_organization,
+    sl.opportunity_type AS source_opportunity_type,
+    sl.location_display AS source_location_display,
+    os.observed_status,
+    os.effective_status,
+    os.first_seen_at,
+    os.last_seen_at,
+    os.content_hash,
+    os.content_version,
+    os.last_collection_run_id
+
+FROM {{ ref('silver_opportunity_sources') }} os
+INNER JOIN {{ ref('silver_source_listings') }} sl
+    ON os.source_listing_id = sl.source_listing_id
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\marts\mart_opportunities_by_category.sql ==========
+SELECT
+    dc.category_key,
+    dc.category_name,
+    COUNT(DISTINCT bc.opportunity_id) AS canonical_opportunity_count,
+    COUNT(DISTINCT bc.opportunity_id) FILTER (WHERE fo.is_active) AS active_opportunity_count,
+    COUNT(DISTINCT bc.opportunity_id) FILTER (WHERE fo.is_expired) AS expired_opportunity_count,
+    COUNT(DISTINCT bc.opportunity_id) FILTER (WHERE fo.is_closed) AS closed_opportunity_count,
+    COUNT(DISTINCT bc.opportunity_id) FILTER (WHERE fo.is_unknown_status) AS unknown_opportunity_count,
+    COUNT(DISTINCT bc.opportunity_id) FILTER (WHERE fo.has_disclosed_salary) AS disclosed_salary_opportunity_count
+
+FROM {{ ref('dim_categories') }} dc
+INNER JOIN {{ ref('bridge_opportunity_categories') }} bc
+    ON dc.category_key = bc.category_key
+INNER JOIN {{ ref('fct_opportunities') }} fo
+    ON bc.opportunity_id = fo.opportunity_id
+GROUP BY
+    dc.category_key,
+    dc.category_name
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\marts\mart_opportunities_by_employment_type.sql ==========
+-- Canonical opportunities by opportunity_type and employment_type (replaces the former Cartesian arrangement mart).
+-- Counting semantics:
+--   Because one opportunity may support multiple employment_types (ADR-001), opportunities_with_employment_type_count
+--   is NON-ADDITIVE across employment_type rows for the same opportunity_type. Use gold.fct_opportunities for grand totals.
+--   'unreported' represents opportunities where employment_types is NULL or confirmed empty [].
+
+WITH expanded AS (
+    SELECT
+        fo.opportunity_id,
+        fo.opportunity_type,
+        COALESCE(et.employment_type, 'unreported') AS employment_type,
+        fo.is_active,
+        fo.is_expired,
+        fo.is_closed,
+        fo.is_unknown_status,
+        fo.has_disclosed_salary
+    FROM {{ ref('fct_opportunities') }} fo
+    LEFT JOIN {{ ref('bridge_opportunity_employment_types') }} et
+        ON fo.opportunity_id = et.opportunity_id
+)
+
+SELECT
+    {{ deterministic_sha256_key(["opportunity_type", "employment_type"]) }} AS employment_type_bucket_key,
+    opportunity_type,
+    employment_type,
+    COUNT(DISTINCT opportunity_id) AS opportunities_with_employment_type_count,
+    COUNT(DISTINCT opportunity_id) FILTER (WHERE is_active) AS active_opportunities_count,
+    COUNT(DISTINCT opportunity_id) FILTER (WHERE is_expired) AS expired_opportunities_count,
+    COUNT(DISTINCT opportunity_id) FILTER (WHERE is_closed) AS closed_opportunities_count,
+    COUNT(DISTINCT opportunity_id) FILTER (WHERE is_unknown_status) AS unknown_opportunities_count,
+    COUNT(DISTINCT opportunity_id) FILTER (WHERE has_disclosed_salary) AS disclosed_salary_opportunities_count
+
+FROM expanded
+GROUP BY
+    opportunity_type,
+    employment_type
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\marts\mart_opportunities_by_location.sql ==========
+-- Canonical opportunities by standardized opportunity location, including an explicit
+-- 'unreported' bucket for opportunities with location_key IS NULL so totals reconcile 100%
+-- with gold.fct_opportunities without silently dropping missing-location opportunities.
+
+WITH located AS (
+    SELECT
+        dl.location_key,
+        dl.location_display,
+        dl.standardized_city,
+        dl.standardized_governorate,
+        dl.standardized_country,
+        dl.country_code,
+        dl.is_online_location_label,
+        dl.is_standardized_mapping,
+        FALSE AS is_unreported_location,
+        COUNT(*) AS canonical_opportunity_count,
+        COUNT(*) FILTER (WHERE fo.is_active) AS active_opportunity_count,
+        COUNT(*) FILTER (WHERE fo.is_expired) AS expired_opportunity_count,
+        COUNT(*) FILTER (WHERE fo.is_closed) AS closed_opportunity_count,
+        COUNT(*) FILTER (WHERE fo.is_unknown_status) AS unknown_opportunity_count,
+        COUNT(*) FILTER (WHERE fo.has_disclosed_salary) AS disclosed_salary_opportunity_count
+    FROM {{ ref('dim_locations') }} dl
+    INNER JOIN {{ ref('fct_opportunities') }} fo
+        ON dl.location_key = fo.location_key
+    GROUP BY
+        dl.location_key,
+        dl.location_display,
+        dl.standardized_city,
+        dl.standardized_governorate,
+        dl.standardized_country,
+        dl.country_code,
+        dl.is_online_location_label,
+        dl.is_standardized_mapping
+),
+
+unreported AS (
+    SELECT
+        'unreported'::TEXT AS location_key,
+        'Unreported'::TEXT AS location_display,
+        NULL::TEXT AS standardized_city,
+        NULL::TEXT AS standardized_governorate,
+        NULL::TEXT AS standardized_country,
+        NULL::TEXT AS country_code,
+        FALSE AS is_online_location_label,
+        FALSE AS is_standardized_mapping,
+        TRUE AS is_unreported_location,
+        COUNT(*) AS canonical_opportunity_count,
+        COUNT(*) FILTER (WHERE fo.is_active) AS active_opportunity_count,
+        COUNT(*) FILTER (WHERE fo.is_expired) AS expired_opportunity_count,
+        COUNT(*) FILTER (WHERE fo.is_closed) AS closed_opportunity_count,
+        COUNT(*) FILTER (WHERE fo.is_unknown_status) AS unknown_opportunity_count,
+        COUNT(*) FILTER (WHERE fo.has_disclosed_salary) AS disclosed_salary_opportunity_count
+    FROM {{ ref('fct_opportunities') }} fo
+    WHERE fo.location_key IS NULL
+    HAVING COUNT(*) > 0
+)
+
+SELECT * FROM located
+UNION ALL
+SELECT * FROM unreported
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\marts\mart_opportunities_by_source.sql ==========
+-- Source contribution, deduplication overlap, lifecycle breakdown, and run quality metrics.
+-- Aggregation semantics:
+--   - primary_* columns are strictly ADDITIVE across all eight sources (sum = gold.fct_opportunities totals).
+--   - *_contributed_* columns are NON-ADDITIVE across sources because a multi-source opportunity
+--     contributes to every participating source row.
+
+WITH source_opp_metrics AS (
+    SELECT
+        fos.source_name,
+        COUNT(*) AS total_source_listings,
+        COUNT(DISTINCT fos.opportunity_id) AS canonical_opportunities_contributed,
+        COUNT(*) FILTER (WHERE fos.is_primary_source) AS primary_canonical_opportunities,
+        COUNT(*) FILTER (WHERE fo.is_multi_source) AS multi_source_listings,
+
+        -- Strictly additive primary-source lifecycle counts (SUM across sources = fct_opportunities status totals)
+        COUNT(*) FILTER (WHERE fos.is_primary_source AND fo.is_active) AS primary_active_opportunities,
+        COUNT(*) FILTER (WHERE fos.is_primary_source AND fo.is_expired) AS primary_expired_opportunities,
+        COUNT(*) FILTER (WHERE fos.is_primary_source AND fo.is_closed) AS primary_closed_opportunities,
+        COUNT(*) FILTER (WHERE fos.is_primary_source AND fo.is_unknown_status) AS primary_unknown_opportunities,
+
+        -- Non-additive contributed lifecycle counts (an opportunity on 2 sources counts under both)
+        COUNT(DISTINCT fos.opportunity_id) FILTER (WHERE fo.is_active) AS active_contributed_opportunities,
+        COUNT(DISTINCT fos.opportunity_id) FILTER (WHERE fo.is_expired) AS expired_contributed_opportunities,
+        COUNT(DISTINCT fos.opportunity_id) FILTER (WHERE fo.is_closed) AS closed_contributed_opportunities,
+        COUNT(DISTINCT fos.opportunity_id) FILTER (WHERE fo.is_unknown_status) AS unknown_contributed_opportunities
+    FROM {{ ref('fct_opportunity_sources') }} fos
+    INNER JOIN {{ ref('fct_opportunities') }} fo
+        ON fos.opportunity_id = fo.opportunity_id
+    GROUP BY fos.source_name
+),
+
+run_quality_metrics AS (
+    SELECT
+        source_name,
+        COUNT(*) AS total_runs,
+        COUNT(*) FILTER (WHERE is_completed) AS completed_runs,
+        COUNT(*) FILTER (WHERE is_failed) AS failed_runs,
+        COALESCE(SUM(records_received), 0) AS total_records_received,
+        COALESCE(SUM(records_invalid), 0) AS total_records_invalid_reported,
+        COALESCE(SUM(persisted_invalid_record_count), 0) AS total_invalid_records_persisted
+    FROM {{ ref('fct_collection_runs') }}
+    GROUP BY source_name
+)
+
+SELECT
+    ds.source_name,
+    ds.source_display_name,
+    ds.source_authority_rank,
+    ds.collection_approach,
+    COALESCE(som.total_source_listings, 0) AS total_source_listings,
+    COALESCE(som.canonical_opportunities_contributed, 0) AS canonical_opportunities_contributed,
+    COALESCE(som.primary_canonical_opportunities, 0) AS primary_canonical_opportunities,
+    COALESCE(som.multi_source_listings, 0) AS multi_source_listings,
+    COALESCE(som.primary_active_opportunities, 0) AS primary_active_opportunities,
+    COALESCE(som.primary_expired_opportunities, 0) AS primary_expired_opportunities,
+    COALESCE(som.primary_closed_opportunities, 0) AS primary_closed_opportunities,
+    COALESCE(som.primary_unknown_opportunities, 0) AS primary_unknown_opportunities,
+    COALESCE(som.active_contributed_opportunities, 0) AS active_contributed_opportunities,
+    COALESCE(som.expired_contributed_opportunities, 0) AS expired_contributed_opportunities,
+    COALESCE(som.closed_contributed_opportunities, 0) AS closed_contributed_opportunities,
+    COALESCE(som.unknown_contributed_opportunities, 0) AS unknown_contributed_opportunities,
+    COALESCE(rqm.total_runs, 0) AS total_runs,
+    COALESCE(rqm.completed_runs, 0) AS completed_runs,
+    COALESCE(rqm.failed_runs, 0) AS failed_runs,
+    COALESCE(rqm.total_records_received, 0) AS total_records_received,
+    COALESCE(rqm.total_records_invalid_reported, 0) AS total_records_invalid_reported,
+    COALESCE(rqm.total_invalid_records_persisted, 0) AS total_invalid_records_persisted,
+    ds.latest_run_started_at,
+    ds.latest_seen_at
+
+FROM {{ ref('dim_sources') }} ds
+LEFT JOIN source_opp_metrics som
+    ON ds.source_name = som.source_name
+LEFT JOIN run_quality_metrics rqm
+    ON ds.source_name = rqm.source_name
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\marts\mart_opportunities_by_work_mode.sql ==========
+-- Canonical opportunities by opportunity_type and work_mode (replaces the former Cartesian arrangement mart).
+-- Counting semantics:
+--   Because one opportunity may support multiple work_modes (ADR-002), opportunities_with_work_mode_count
+--   is NON-ADDITIVE across work_mode rows for the same opportunity_type. Use gold.fct_opportunities for grand totals.
+--   'unreported' represents opportunities where work_modes is NULL or confirmed empty [].
+
+WITH expanded AS (
+    SELECT
+        fo.opportunity_id,
+        fo.opportunity_type,
+        COALESCE(wm.work_mode, 'unreported') AS work_mode,
+        fo.is_active,
+        fo.is_expired,
+        fo.is_closed,
+        fo.is_unknown_status,
+        fo.has_disclosed_salary
+    FROM {{ ref('fct_opportunities') }} fo
+    LEFT JOIN {{ ref('bridge_opportunity_work_modes') }} wm
+        ON fo.opportunity_id = wm.opportunity_id
+)
+
+SELECT
+    {{ deterministic_sha256_key(["opportunity_type", "work_mode"]) }} AS work_mode_bucket_key,
+    opportunity_type,
+    work_mode,
+    COUNT(DISTINCT opportunity_id) AS opportunities_with_work_mode_count,
+    COUNT(DISTINCT opportunity_id) FILTER (WHERE is_active) AS active_opportunities_count,
+    COUNT(DISTINCT opportunity_id) FILTER (WHERE is_expired) AS expired_opportunities_count,
+    COUNT(DISTINCT opportunity_id) FILTER (WHERE is_closed) AS closed_opportunities_count,
+    COUNT(DISTINCT opportunity_id) FILTER (WHERE is_unknown_status) AS unknown_opportunities_count,
+    COUNT(DISTINCT opportunity_id) FILTER (WHERE has_disclosed_salary) AS disclosed_salary_opportunities_count
+
+FROM expanded
+GROUP BY
+    opportunity_type,
+    work_mode
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\marts\mart_opportunity_lifecycle_trends.sql ==========
+-- Publication and lifecycle trend mart strictly limited to canonical opportunities
+-- with reliable publication dates (exact or date_only precision per ADR-006).
+-- Never fabricates publication dates from collected_at or relative date labels.
+
+SELECT
+    {{ deterministic_sha256_key(["dd.date_key", "fo.opportunity_type", "fo.effective_status"]) }} AS trend_bucket_key,
+    dd.date_key AS published_date_key,
+    dd.calendar_date AS published_date,
+    dd.year AS published_year,
+    dd.month AS published_month,
+    fo.opportunity_type,
+    fo.effective_status,
+    COUNT(*) AS canonical_opportunity_count,
+    COUNT(*) FILTER (WHERE fo.is_multi_source) AS multi_source_opportunity_count,
+    COUNT(*) FILTER (WHERE fo.has_disclosed_salary) AS disclosed_salary_opportunity_count
+
+FROM {{ ref('fct_opportunities') }} fo
+INNER JOIN {{ ref('dim_dates') }} dd
+    ON fo.published_date_key = dd.date_key
+WHERE fo.published_date_key IS NOT NULL
+GROUP BY
+    dd.date_key,
+    dd.calendar_date,
+    dd.year,
+    dd.month,
+    fo.opportunity_type,
+    fo.effective_status
+
+========== C:\Users\HP\Downloads\MATCHPOINT-main\MATCHPOINT-main\dbt\models\gold\marts\mart_skill_demand.sql ==========
+WITH opportunities_with_skills AS (
+    SELECT COUNT(DISTINCT opportunity_id) AS total_opps_with_skills
+    FROM {{ ref('bridge_opportunity_skills') }}
+),
+
+skill_counts AS (
+    SELECT
+        ds.skill_key,
+        ds.skill_name,
+        ds.skill_group,
+        ds.is_alias_mapped,
+        ds.is_candidate_skill,
+        COUNT(DISTINCT bs.opportunity_id) AS canonical_opportunity_count,
+        COUNT(DISTINCT bs.opportunity_id) FILTER (WHERE fo.is_active) AS active_opportunity_count,
+        COUNT(DISTINCT bs.opportunity_id) FILTER (WHERE fo.is_expired) AS expired_opportunity_count,
+        COUNT(DISTINCT bs.opportunity_id) FILTER (WHERE fo.is_closed) AS closed_opportunity_count,
+        COUNT(DISTINCT bs.opportunity_id) FILTER (WHERE fo.is_unknown_status) AS unknown_opportunity_count
+    FROM {{ ref('dim_skills') }} ds
+    INNER JOIN {{ ref('bridge_opportunity_skills') }} bs
+        ON ds.skill_key = bs.skill_key
+    INNER JOIN {{ ref('fct_opportunities') }} fo
+        ON bs.opportunity_id = fo.opportunity_id
+    GROUP BY
+        ds.skill_key,
+        ds.skill_name,
+        ds.skill_group,
+        ds.is_alias_mapped,
+        ds.is_candidate_skill
+)
+
+SELECT
+    sc.skill_key,
+    sc.skill_name,
+    sc.skill_group,
+    sc.is_alias_mapped,
+    sc.is_candidate_skill,
+    sc.canonical_opportunity_count,
+    sc.active_opportunity_count,
+    sc.expired_opportunity_count,
+    sc.closed_opportunity_count,
+    sc.unknown_opportunity_count,
+    CASE
+        WHEN ows.total_opps_with_skills > 0 THEN
+            ROUND((sc.canonical_opportunity_count::NUMERIC / ows.total_opps_with_skills::NUMERIC), 4)
+        ELSE NULL
+    END AS share_of_opportunities_with_skills
+
+FROM skill_counts sc
+CROSS JOIN opportunities_with_skills ows

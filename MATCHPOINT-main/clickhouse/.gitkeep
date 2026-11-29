@@ -1,0 +1,365 @@
+CREATE DATABASE IF NOT EXISTS matchpoint_analytics;
+
+-- ==================== DIMENSIONS (6) ====================
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.dim_sources (
+    `source_name` String,
+    `source_display_name` Nullable(String),
+    `source_authority_rank` Nullable(Int32),
+    `collection_approach` Nullable(String),
+    `source_listing_count` Nullable(Int64),
+    `canonical_participating_count` Nullable(Int64),
+    `canonical_primary_count` Nullable(Int64),
+    `total_collection_runs` Nullable(Int64),
+    `completed_collection_runs` Nullable(Int64),
+    `earliest_seen_at` Nullable(DateTime64(3, 'UTC')),
+    `latest_seen_at` Nullable(DateTime64(3, 'UTC')),
+    `latest_run_started_at` Nullable(DateTime64(3, 'UTC'))
+) ENGINE = MergeTree()
+ORDER BY (`source_name`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.dim_organizations (
+    `organization_key` String,
+    `organization_name` Nullable(String),
+    `is_alias_mapped` Nullable(Bool),
+    `observed_raw_names` Nullable(String),
+    `source_listing_count` Nullable(Int64),
+    `canonical_opportunity_count` Nullable(Int64),
+    `active_opportunity_count` Nullable(Int64),
+    `has_canonical_opportunities` Nullable(Bool)
+) ENGINE = MergeTree()
+ORDER BY (`organization_key`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.dim_locations (
+    `location_key` String,
+    `location_display` Nullable(String),
+    `standardized_city` Nullable(String),
+    `standardized_governorate` Nullable(String),
+    `standardized_country` Nullable(String),
+    `country_code` Nullable(String),
+    `is_online_location_label` Nullable(Bool),
+    `is_standardized_mapping` Nullable(Bool),
+    `observed_raw_locations` Nullable(String),
+    `source_listing_count` Nullable(Int64),
+    `canonical_opportunity_count` Nullable(Int64),
+    `active_opportunity_count` Nullable(Int64),
+    `has_canonical_opportunities` Nullable(Bool)
+) ENGINE = MergeTree()
+ORDER BY (`location_key`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.dim_skills (
+    `skill_key` String,
+    `skill_name` Nullable(String),
+    `skill_group` Nullable(String),
+    `is_alias_mapped` Nullable(Bool),
+    `is_candidate_skill` Nullable(Bool),
+    `observed_raw_skills` Nullable(String),
+    `source_listing_count` Nullable(Int64),
+    `canonical_opportunity_count` Nullable(Int64),
+    `active_opportunity_count` Nullable(Int64)
+) ENGINE = MergeTree()
+ORDER BY (`skill_key`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.dim_categories (
+    `category_key` String,
+    `category_name` Nullable(String),
+    `observed_raw_categories` Nullable(String),
+    `source_listing_count` Nullable(Int64),
+    `canonical_opportunity_count` Nullable(Int64),
+    `active_opportunity_count` Nullable(Int64)
+) ENGINE = MergeTree()
+ORDER BY (`category_key`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.dim_dates (
+    `date_key` Int32,
+    `calendar_date` Nullable(Date32),
+    `year` Nullable(Int32),
+    `quarter` Nullable(Int32),
+    `month` Nullable(Int32),
+    `month_name` Nullable(String),
+    `week_of_year` Nullable(Int32),
+    `day_of_month` Nullable(Int32),
+    `iso_day_of_week` Nullable(Int32),
+    `day_name` Nullable(String),
+    `is_egypt_weekend` Nullable(Bool),
+    `is_within_standard_calendar_range` Nullable(Bool)
+) ENGINE = MergeTree()
+ORDER BY (`date_key`);
+
+-- ==================== FACTS & BRIDGES (7) ====================
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.fct_collection_runs (
+    `run_id` UUID,
+    `source_name` Nullable(String),
+    `collection_scope` Nullable(String),
+    `collection_mode` Nullable(String),
+    `run_status` Nullable(String),
+    `started_at` Nullable(DateTime64(3, 'UTC')),
+    `finished_at` Nullable(DateTime64(3, 'UTC')),
+    `started_date_key` Nullable(Int32),
+    `run_duration_seconds` Nullable(Decimal(38, 6)),
+    `records_received` Nullable(Int64),
+    `records_inserted` Nullable(Int64),
+    `records_updated` Nullable(Int64),
+    `records_unchanged` Nullable(Int64),
+    `records_invalid` Nullable(Int64),
+    `records_stale` Nullable(Int64),
+    `records_conflicted` Nullable(Int64),
+    `persisted_invalid_record_count` Nullable(Int64),
+    `persisted_vs_reported_invalid_diff` Nullable(Int64),
+    `has_invalid_counter_anomaly` Nullable(Bool),
+    `invalid_record_rate` Nullable(Decimal(38, 6)),
+    `is_completed` Nullable(Bool),
+    `is_failed` Nullable(Bool),
+    `contract_version` Nullable(String),
+    `hash_version` Nullable(Int32),
+    `error_message` Nullable(String)
+) ENGINE = MergeTree()
+ORDER BY (`run_id`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.fct_opportunities (
+    `opportunity_id` UUID,
+    `primary_source_listing_id` Nullable(UUID),
+    `primary_source_name` Nullable(String),
+    `primary_source_url` Nullable(String),
+    `organization_key` Nullable(String),
+    `location_key` Nullable(String),
+    `published_date_key` Nullable(Int32),
+    `deadline_date_key` Nullable(Int32),
+    `first_seen_date_key` Nullable(Int32),
+    `last_seen_date_key` Nullable(Int32),
+    `title` Nullable(String),
+    `organization` Nullable(String),
+    `description` Nullable(String),
+    `opportunity_type` Nullable(String),
+    `location_display` Nullable(String),
+    `standardized_city` Nullable(String),
+    `standardized_governorate` Nullable(String),
+    `standardized_country` Nullable(String),
+    `country_code` Nullable(String),
+    `is_online_location_label` Nullable(Bool),
+    `applicant_eligibility_raw` Nullable(String),
+    `experience_level` Nullable(String),
+    `experience_level_raw` Nullable(String),
+    `experience_years_min` Nullable(Decimal(38, 6)),
+    `experience_years_max` Nullable(Decimal(38, 6)),
+    `education_level` Nullable(String),
+    `requirements` Nullable(String),
+    `salary_min` Nullable(Decimal(38, 6)),
+    `salary_max` Nullable(Decimal(38, 6)),
+    `salary_midpoint` Nullable(Decimal(38, 6)),
+    `currency` Nullable(String),
+    `salary_period` Nullable(String),
+    `published_at` Nullable(DateTime64(3, 'UTC')),
+    `published_at_raw` Nullable(String),
+    `published_at_precision` Nullable(String),
+    `deadline` Nullable(DateTime64(3, 'UTC')),
+    `deadline_raw` Nullable(String),
+    `deadline_precision` Nullable(String),
+    `is_deadline_reliable` Nullable(Bool),
+    `effective_status` Nullable(String),
+    `primary_effective_status` Nullable(String),
+    `primary_observed_status` Nullable(String),
+    `observed_effective_statuses` Nullable(String),
+    `lifecycle_evaluated_at` Nullable(DateTime64(3, 'UTC')),
+    `is_active` Nullable(Bool),
+    `is_expired` Nullable(Bool),
+    `is_closed` Nullable(Bool),
+    `is_unknown_status` Nullable(Bool),
+    `has_disclosed_salary` Nullable(Bool),
+    `is_multi_source` Nullable(Bool),
+    `source_count` Nullable(Int64),
+    `source_names` Nullable(String),
+    `all_source_urls` Nullable(String),
+    `match_methods_present` Nullable(String),
+    `has_source_attribute_conflicts` Nullable(Bool),
+    `conflicting_attributes` Nullable(String),
+    `work_modes` Array(String),
+    `employment_types` Array(String),
+    `categories` Array(String),
+    `required_skills` Array(String),
+    `first_seen_at` Nullable(DateTime64(3, 'UTC')),
+    `last_seen_at` Nullable(DateTime64(3, 'UTC')),
+    `latest_collected_at` Nullable(DateTime64(3, 'UTC'))
+) ENGINE = MergeTree()
+ORDER BY (`opportunity_id`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.fct_opportunity_sources (
+    `source_listing_id` UUID,
+    `opportunity_id` Nullable(UUID),
+    `source_name` Nullable(String),
+    `source_opportunity_id` Nullable(String),
+    `source_identity_key` Nullable(String),
+    `source_url` Nullable(String),
+    `external_application_url_raw` Nullable(String),
+    `canonical_anchor_key` Nullable(String),
+    `match_method` Nullable(String),
+    `match_evidence` Nullable(String),
+    `is_primary_source` Nullable(Bool),
+    `source_authority_rank` Nullable(Int32),
+    `completeness_score` Nullable(Int32),
+    `source_title` Nullable(String),
+    `source_organization` Nullable(String),
+    `source_opportunity_type` Nullable(String),
+    `source_location_display` Nullable(String),
+    `observed_status` Nullable(String),
+    `effective_status` Nullable(String),
+    `first_seen_at` Nullable(DateTime64(3, 'UTC')),
+    `last_seen_at` Nullable(DateTime64(3, 'UTC')),
+    `content_hash` Nullable(String),
+    `content_version` Nullable(Int32),
+    `last_collection_run_id` Nullable(UUID)
+) ENGINE = MergeTree()
+ORDER BY (`source_listing_id`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.bridge_opportunity_categories (
+    `opportunity_category_id` String,
+    `opportunity_id` Nullable(UUID),
+    `category_key` Nullable(String),
+    `category_name` Nullable(String),
+    `supporting_source_count` Nullable(Int64)
+) ENGINE = MergeTree()
+ORDER BY (`opportunity_category_id`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.bridge_opportunity_employment_types (
+    `opportunity_employment_type_id` String,
+    `opportunity_id` Nullable(UUID),
+    `employment_type` Nullable(String)
+) ENGINE = MergeTree()
+ORDER BY (`opportunity_employment_type_id`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.bridge_opportunity_skills (
+    `opportunity_skill_id` String,
+    `opportunity_id` Nullable(UUID),
+    `skill_key` Nullable(String),
+    `skill_name` Nullable(String),
+    `skill_group` Nullable(String),
+    `is_alias_mapped` Nullable(Bool),
+    `skill_source_type` Nullable(String),
+    `is_candidate_skill` Nullable(Bool),
+    `supporting_source_count` Nullable(Int64)
+) ENGINE = MergeTree()
+ORDER BY (`opportunity_skill_id`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.bridge_opportunity_work_modes (
+    `opportunity_work_mode_id` String,
+    `opportunity_id` Nullable(UUID),
+    `work_mode` Nullable(String)
+) ENGINE = MergeTree()
+ORDER BY (`opportunity_work_mode_id`);
+
+-- ==================== MARTS (7) ====================
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.mart_opportunities_by_category (
+    `category_key` String,
+    `category_name` Nullable(String),
+    `canonical_opportunity_count` Nullable(Int64),
+    `active_opportunity_count` Nullable(Int64),
+    `expired_opportunity_count` Nullable(Int64),
+    `closed_opportunity_count` Nullable(Int64),
+    `unknown_opportunity_count` Nullable(Int64),
+    `disclosed_salary_opportunity_count` Nullable(Int64)
+) ENGINE = MergeTree()
+ORDER BY (`category_key`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.mart_opportunities_by_employment_type (
+    `employment_type_bucket_key` String,
+    `opportunity_type` Nullable(String),
+    `employment_type` Nullable(String),
+    `opportunities_with_employment_type_count` Nullable(Int64),
+    `active_opportunities_count` Nullable(Int64),
+    `expired_opportunities_count` Nullable(Int64),
+    `closed_opportunities_count` Nullable(Int64),
+    `unknown_opportunities_count` Nullable(Int64),
+    `disclosed_salary_opportunity_count` Nullable(Int64)
+) ENGINE = MergeTree()
+ORDER BY (`employment_type_bucket_key`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.mart_opportunities_by_location (
+    `location_key` String,
+    `location_display` Nullable(String),
+    `standardized_city` Nullable(String),
+    `standardized_governorate` Nullable(String),
+    `standardized_country` Nullable(String),
+    `country_code` Nullable(String),
+    `is_online_location_label` Nullable(Bool),
+    `is_standardized_mapping` Nullable(Bool),
+    `is_unreported_location` Nullable(Bool),
+    `canonical_opportunity_count` Nullable(Int64),
+    `active_opportunity_count` Nullable(Int64),
+    `expired_opportunity_count` Nullable(Int64),
+    `closed_opportunity_count` Nullable(Int64),
+    `unknown_opportunity_count` Nullable(Int64),
+    `disclosed_salary_opportunity_count` Nullable(Int64)
+) ENGINE = MergeTree()
+ORDER BY (`location_key`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.mart_opportunities_by_source (
+    `source_name` String,
+    `source_display_name` Nullable(String),
+    `source_authority_rank` Nullable(Int32),
+    `collection_approach` Nullable(String),
+    `total_source_listings` Nullable(Int64),
+    `canonical_opportunities_contributed` Nullable(Int64),
+    `primary_canonical_opportunities` Nullable(Int64),
+    `multi_source_listings` Nullable(Int64),
+    `primary_active_opportunities` Nullable(Int64),
+    `primary_expired_opportunities` Nullable(Int64),
+    `primary_closed_opportunities` Nullable(Int64),
+    `primary_unknown_opportunities` Nullable(Int64),
+    `active_contributed_opportunities` Nullable(Int64),
+    `expired_contributed_opportunities` Nullable(Int64),
+    `closed_contributed_opportunities` Nullable(Int64),
+    `unknown_contributed_opportunities` Nullable(Int64),
+    `total_runs` Nullable(Int64),
+    `completed_runs` Nullable(Int64),
+    `failed_runs` Nullable(Int64),
+    `total_records_received` Nullable(Decimal(38, 6)),
+    `total_records_invalid_reported` Nullable(Decimal(38, 6)),
+    `total_invalid_records_persisted` Nullable(Decimal(38, 6)),
+    `latest_run_started_at` Nullable(DateTime64(3, 'UTC')),
+    `latest_seen_at` Nullable(DateTime64(3, 'UTC'))
+) ENGINE = MergeTree()
+ORDER BY (`source_name`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.mart_opportunities_by_work_mode (
+    `work_mode_bucket_key` String,
+    `opportunity_type` Nullable(String),
+    `work_mode` Nullable(String),
+    `opportunities_with_work_mode_count` Nullable(Int64),
+    `active_opportunities_count` Nullable(Int64),
+    `expired_opportunities_count` Nullable(Int64),
+    `closed_opportunities_count` Nullable(Int64),
+    `unknown_opportunities_count` Nullable(Int64),
+    `disclosed_salary_opportunity_count` Nullable(Int64)
+) ENGINE = MergeTree()
+ORDER BY (`work_mode_bucket_key`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.mart_opportunity_lifecycle_trends (
+    `trend_bucket_key` String,
+    `published_date_key` Nullable(Int32),
+    `published_date` Nullable(Date32),
+    `published_year` Nullable(Int32),
+    `published_month` Nullable(Int32),
+    `opportunity_type` Nullable(String),
+    `effective_status` Nullable(String),
+    `canonical_opportunity_count` Nullable(Int64),
+    `multi_source_opportunity_count` Nullable(Int64),
+    `disclosed_salary_opportunity_count` Nullable(Int64)
+) ENGINE = MergeTree()
+ORDER BY (`trend_bucket_key`);
+
+CREATE TABLE IF NOT EXISTS matchpoint_analytics.mart_skill_demand (
+    `skill_key` String,
+    `skill_name` Nullable(String),
+    `skill_group` Nullable(String),
+    `is_alias_mapped` Nullable(Bool),
+    `is_candidate_skill` Nullable(Bool),
+    `canonical_opportunity_count` Nullable(Int64),
+    `active_opportunity_count` Nullable(Int64),
+    `expired_opportunity_count` Nullable(Int64),
+    `closed_opportunity_count` Nullable(Int64),
+    `unknown_opportunity_count` Nullable(Int64),
+    `share_of_opportunities_with_skills` Nullable(Decimal(38, 6))
+) ENGINE = MergeTree()
+ORDER BY (`skill_key`);

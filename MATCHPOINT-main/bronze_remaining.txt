@@ -1,0 +1,106 @@
+﻿                                                      Table "bronze.source_listing_history"
+        Column        |           Type           | Collation | Nullable |      Default      | Storage  | Compression | Stats target | Description 
+----------------------+--------------------------+-----------+----------+-------------------+----------+-------------+--------------+-------------
+ history_id           | uuid                     |           | not null | gen_random_uuid() | plain    |             |              | 
+ source_listing_id    | uuid                     |           | not null |                   | plain    |             |              | 
+ content_version      | integer                  |           | not null |                   | plain    |             |              | 
+ content_hash         | text                     |           | not null |                   | extended |             |              | 
+ hash_version         | integer                  |           | not null | 1                 | plain    |             |              | 
+ contract_version     | text                     |           | not null |                   | extended |             |              | 
+ collection_run_id    | uuid                     |           | not null |                   | plain    |             |              | 
+ standardized_payload | jsonb                    |           | not null |                   | extended |             |              | 
+ observed_at          | timestamp with time zone |           | not null |                   | plain    |             |              | 
+ created_at           | timestamp with time zone |           | not null | now()             | plain    |             |              | 
+Indexes:
+    "source_listing_history_pkey" PRIMARY KEY, btree (history_id)
+    "idx_listing_history_observed" btree (source_listing_id, observed_at DESC)
+    "idx_listing_history_run" btree (collection_run_id)
+    "uq_listing_history_run" UNIQUE CONSTRAINT, btree (source_listing_id, collection_run_id)
+    "uq_listing_history_version" UNIQUE CONSTRAINT, btree (source_listing_id, content_version)
+Check constraints:
+    "source_listing_history_content_hash_check" CHECK (content_hash ~ '^[0-9a-f]{64}$'::text)
+    "source_listing_history_content_version_check" CHECK (content_version >= 1)
+    "source_listing_history_contract_version_check" CHECK (btrim(contract_version) <> ''::text)
+    "source_listing_history_hash_version_check" CHECK (hash_version = 1)
+    "source_listing_history_standardized_payload_check" CHECK (jsonb_typeof(standardized_payload) = 'object'::text)
+Foreign-key constraints:
+    "source_listing_history_collection_run_id_fkey" FOREIGN KEY (collection_run_id) REFERENCES bronze.collection_runs(run_id)
+    "source_listing_history_source_listing_id_fkey" FOREIGN KEY (source_listing_id) REFERENCES bronze.source_listings(source_listing_id)
+Access method: heap
+
+                                                Table "bronze.ingestion_observations"
+      Column       |           Type           | Collation | Nullable | Default | Storage  | Compression | Stats target | Description 
+-------------------+--------------------------+-----------+----------+---------+----------+-------------+--------------+-------------
+ source_listing_id | uuid                     |           | not null |         | plain    |             |              | 
+ collection_run_id | uuid                     |           | not null |         | plain    |             |              | 
+ observation_hash  | text                     |           | not null |         | extended |             |              | 
+ observed_at       | timestamp with time zone |           | not null |         | plain    |             |              | 
+ outcome           | character varying(20)    |           | not null |         | extended |             |              | 
+ processed_at      | timestamp with time zone |           | not null | now()   | plain    |             |              | 
+Indexes:
+    "pk_ingestion_observations" PRIMARY KEY, btree (source_listing_id, collection_run_id)
+    "idx_ingestion_observations_run" btree (collection_run_id)
+    "idx_ingestion_observations_seen" btree (source_listing_id, observed_at DESC)
+Check constraints:
+    "ingestion_observations_observation_hash_check" CHECK (observation_hash ~ '^[0-9a-f]{64}$'::text)
+    "ingestion_observations_outcome_check" CHECK (outcome::text = ANY (ARRAY['inserted'::character varying, 'updated'::character varying, 'unchanged'::character varying, 'stale'::character varying, 'conflicted'::character varying]::text[]))
+Foreign-key constraints:
+    "ingestion_observations_collection_run_id_fkey" FOREIGN KEY (collection_run_id) REFERENCES bronze.collection_runs(run_id)
+    "ingestion_observations_source_listing_id_fkey" FOREIGN KEY (source_listing_id) REFERENCES bronze.source_listings(source_listing_id)
+Access method: heap
+
+                                                          Table "bronze.invalid_records"
+        Column         |           Type           | Collation | Nullable |      Default      | Storage  | Compression | Stats target | Description 
+-----------------------+--------------------------+-----------+----------+-------------------+----------+-------------+--------------+-------------
+ invalid_record_id     | uuid                     |           | not null | gen_random_uuid() | plain    |             |              | 
+ collection_run_id     | uuid                     |           | not null |                   | plain    |             |              | 
+ source_opportunity_id | text                     |           |          |                   | extended |             |              | 
+ source_url            | text                     |           |          |                   | extended |             |              | 
+ failure_stage         | character varying(30)    |           | not null |                   | extended |             |              | 
+ error_code            | text                     |           | not null |                   | extended |             |              | 
+ error_message         | text                     |           | not null |                   | extended |             |              | 
+ error_details         | jsonb                    |           | not null | '{}'::jsonb       | extended |             |              | 
+ record_payload        | jsonb                    |           |          |                   | extended |             |              | 
+ rejection_hash        | text                     |           | not null |                   | extended |             |              | 
+ observed_at           | timestamp with time zone |           |          |                   | plain    |             |              | 
+ created_at            | timestamp with time zone |           | not null | now()             | plain    |             |              | 
+Indexes:
+    "invalid_records_pkey" PRIMARY KEY, btree (invalid_record_id)
+    "idx_invalid_records_error_code" btree (error_code)
+    "idx_invalid_records_stage" btree (failure_stage, created_at DESC)
+    "uq_invalid_record_rejection" UNIQUE CONSTRAINT, btree (collection_run_id, rejection_hash)
+Check constraints:
+    "invalid_records_error_code_check" CHECK (btrim(error_code) <> ''::text)
+    "invalid_records_error_details_check" CHECK (jsonb_typeof(error_details) = 'object'::text)
+    "invalid_records_error_message_check" CHECK (btrim(error_message) <> ''::text)
+    "invalid_records_failure_stage_check" CHECK (failure_stage::text = ANY (ARRAY['extraction'::character varying, 'mapping'::character varying, 'validation'::character varying, 'identity'::character varying, 'ingestion'::character varying]::text[]))
+    "invalid_records_rejection_hash_check" CHECK (rejection_hash ~ '^[0-9a-f]{64}$'::text)
+Foreign-key constraints:
+    "invalid_records_collection_run_id_fkey" FOREIGN KEY (collection_run_id) REFERENCES bronze.collection_runs(run_id)
+Access method: heap
+
+                                                         Table "bronze.source_checkpoints"
+         Column         |           Type           | Collation | Nullable |      Default      | Storage  | Compression | Stats target | Description 
+------------------------+--------------------------+-----------+----------+-------------------+----------+-------------+--------------+-------------
+ checkpoint_id          | uuid                     |           | not null | gen_random_uuid() | plain    |             |              | 
+ source_name            | character varying(50)    |           | not null |                   | extended |             |              | 
+ collection_scope       | text                     |           | not null | 'default'::text   | extended |             |              | 
+ checkpoint_type        | character varying(30)    |           | not null |                   | extended |             |              | 
+ checkpoint_value       | jsonb                    |           | not null |                   | extended |             |              | 
+ last_successful_run_id | uuid                     |           | not null |                   | plain    |             |              | 
+ created_at             | timestamp with time zone |           | not null | now()             | plain    |             |              | 
+ updated_at             | timestamp with time zone |           | not null | now()             | plain    |             |              | 
+Indexes:
+    "source_checkpoints_pkey" PRIMARY KEY, btree (checkpoint_id)
+    "idx_source_checkpoints_last_run" btree (last_successful_run_id)
+    "uq_source_checkpoint_scope" UNIQUE CONSTRAINT, btree (source_name, collection_scope)
+Check constraints:
+    "chk_checkpoint_storage_dates" CHECK (updated_at >= created_at)
+    "source_checkpoints_checkpoint_type_check" CHECK (checkpoint_type::text = ANY (ARRAY['timestamp'::character varying, 'cursor'::character varying, 'numeric_id'::character varying, 'page_number'::character varying, 'composite'::character varying]::text[]))
+    "source_checkpoints_checkpoint_value_check" CHECK (jsonb_typeof(checkpoint_value) = 'object'::text AND checkpoint_value <> '{}'::jsonb)
+    "source_checkpoints_collection_scope_check" CHECK (btrim(collection_scope) <> ''::text)
+    "source_checkpoints_source_name_check" CHECK (source_name::text = ANY (ARRAY['wuzzuf'::character varying, 'forasna'::character varying, 'egyincs'::character varying, 'itida'::character varying, 'nti'::character varying, 'bayt'::character varying, 'devpost'::character varying, 'un_volunteers'::character varying]::text[]))
+Foreign-key constraints:
+    "source_checkpoints_last_successful_run_id_fkey" FOREIGN KEY (last_successful_run_id) REFERENCES bronze.collection_runs(run_id)
+Access method: heap
+

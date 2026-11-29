@@ -1,0 +1,48 @@
+﻿                                                              Table "bronze.collection_runs"
+       Column       |           Type           | Collation | Nullable |           Default            | Storage  | Compression | Stats target | Description 
+--------------------+--------------------------+-----------+----------+------------------------------+----------+-------------+--------------+-------------
+ run_id             | uuid                     |           | not null |                              | plain    |             |              | 
+ source_name        | character varying(50)    |           | not null |                              | extended |             |              | 
+ collection_scope   | text                     |           | not null | 'default'::text              | extended |             |              | 
+ collection_mode    | character varying(20)    |           | not null |                              | extended |             |              | 
+ status             | character varying(20)    |           | not null | 'running'::character varying | extended |             |              | 
+ started_at         | timestamp with time zone |           | not null | now()                        | plain    |             |              | 
+ finished_at        | timestamp with time zone |           |          |                              | plain    |             |              | 
+ records_received   | bigint                   |           | not null | 0                            | plain    |             |              | 
+ records_inserted   | bigint                   |           | not null | 0                            | plain    |             |              | 
+ records_updated    | bigint                   |           | not null | 0                            | plain    |             |              | 
+ records_unchanged  | bigint                   |           | not null | 0                            | plain    |             |              | 
+ records_invalid    | bigint                   |           | not null | 0                            | plain    |             |              | 
+ records_stale      | bigint                   |           | not null | 0                            | plain    |             |              | 
+ records_conflicted | bigint                   |           | not null | 0                            | plain    |             |              | 
+ contract_version   | text                     |           | not null |                              | extended |             |              | 
+ hash_version       | integer                  |           | not null | 1                            | plain    |             |              | 
+ error_message      | text                     |           |          |                              | extended |             |              | 
+ metadata           | jsonb                    |           | not null | '{}'::jsonb                  | extended |             |              | 
+Indexes:
+    "collection_runs_pkey" PRIMARY KEY, btree (run_id)
+    "idx_collection_runs_source_started" btree (source_name, started_at DESC)
+Check constraints:
+    "chk_collection_metadata" CHECK (jsonb_typeof(metadata) = 'object'::text)
+    "chk_collection_run_dates" CHECK (finished_at IS NULL OR finished_at >= started_at)
+    "chk_collection_run_status" CHECK (status::text = 'running'::text AND finished_at IS NULL OR status::text <> 'running'::text AND finished_at IS NOT NULL)
+    "chk_collection_scope" CHECK (btrim(collection_scope) <> ''::text)
+    "collection_runs_collection_mode_check" CHECK (collection_mode::text = ANY (ARRAY['api'::character varying, 'html'::character varying, 'live'::character varying]::text[]))
+    "collection_runs_hash_version_check" CHECK (hash_version = 1)
+    "collection_runs_records_conflicted_check" CHECK (records_conflicted >= 0)
+    "collection_runs_records_inserted_check" CHECK (records_inserted >= 0)
+    "collection_runs_records_invalid_check" CHECK (records_invalid >= 0)
+    "collection_runs_records_received_check" CHECK (records_received >= 0)
+    "collection_runs_records_stale_check" CHECK (records_stale >= 0)
+    "collection_runs_records_unchanged_check" CHECK (records_unchanged >= 0)
+    "collection_runs_records_updated_check" CHECK (records_updated >= 0)
+    "collection_runs_source_name_check" CHECK (source_name::text = ANY (ARRAY['wuzzuf'::character varying, 'forasna'::character varying, 'egyincs'::character varying, 'itida'::character varying, 'nti'::character varying, 'bayt'::character varying, 'devpost'::character varying, 'un_volunteers'::character varying]::text[]))
+    "collection_runs_status_check" CHECK (status::text = ANY (ARRAY['running'::character varying, 'completed'::character varying, 'partial'::character varying, 'failed'::character varying, 'aborted'::character varying]::text[]))
+Referenced by:
+    TABLE "bronze.ingestion_observations" CONSTRAINT "ingestion_observations_collection_run_id_fkey" FOREIGN KEY (collection_run_id) REFERENCES bronze.collection_runs(run_id)
+    TABLE "bronze.invalid_records" CONSTRAINT "invalid_records_collection_run_id_fkey" FOREIGN KEY (collection_run_id) REFERENCES bronze.collection_runs(run_id)
+    TABLE "bronze.source_checkpoints" CONSTRAINT "source_checkpoints_last_successful_run_id_fkey" FOREIGN KEY (last_successful_run_id) REFERENCES bronze.collection_runs(run_id)
+    TABLE "bronze.source_listing_history" CONSTRAINT "source_listing_history_collection_run_id_fkey" FOREIGN KEY (collection_run_id) REFERENCES bronze.collection_runs(run_id)
+    TABLE "bronze.source_listings" CONSTRAINT "source_listings_last_collection_run_id_fkey" FOREIGN KEY (last_collection_run_id) REFERENCES bronze.collection_runs(run_id)
+Access method: heap
+

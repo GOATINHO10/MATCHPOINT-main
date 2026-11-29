@@ -1,0 +1,88 @@
+﻿                                                                Table "bronze.source_listings"
+         Column         |           Type           | Collation | Nullable |           Default            | Storage  | Compression | Stats target | Description 
+------------------------+--------------------------+-----------+----------+------------------------------+----------+-------------+--------------+-------------
+ source_listing_id      | uuid                     |           | not null | gen_random_uuid()            | plain    |             |              | 
+ source_name            | character varying(50)    |           | not null |                              | extended |             |              | 
+ source_opportunity_id  | text                     |           | not null |                              | extended |             |              | 
+ source_identity_key    | text                     |           | not null |                              | extended |             |              | 
+ source_url             | text                     |           | not null |                              | extended |             |              | 
+ title                  | text                     |           | not null |                              | extended |             |              | 
+ organization           | text                     |           |          |                              | extended |             |              | 
+ description            | text                     |           |          |                              | extended |             |              | 
+ opportunity_type       | character varying(30)    |           | not null |                              | extended |             |              | 
+ location               | text                     |           |          |                              | extended |             |              | 
+ work_modes             | jsonb                    |           |          |                              | extended |             |              | 
+ employment_types       | jsonb                    |           |          |                              | extended |             |              | 
+ categories             | jsonb                    |           |          |                              | extended |             |              | 
+ experience_level       | character varying(20)    |           |          |                              | extended |             |              | 
+ experience_level_raw   | text                     |           |          |                              | extended |             |              | 
+ experience_years_min   | numeric                  |           |          |                              | main     |             |              | 
+ experience_years_max   | numeric                  |           |          |                              | main     |             |              | 
+ education_level        | text                     |           |          |                              | extended |             |              | 
+ required_skills        | jsonb                    |           |          |                              | extended |             |              | 
+ requirements           | text                     |           |          |                              | extended |             |              | 
+ salary_min             | numeric                  |           |          |                              | main     |             |              | 
+ salary_max             | numeric                  |           |          |                              | main     |             |              | 
+ currency               | character varying(3)     |           |          |                              | extended |             |              | 
+ salary_period          | character varying(20)    |           |          |                              | extended |             |              | 
+ published_at           | timestamp with time zone |           |          |                              | plain    |             |              | 
+ published_at_raw       | text                     |           |          |                              | extended |             |              | 
+ published_at_precision | character varying(20)    |           |          |                              | extended |             |              | 
+ deadline               | timestamp with time zone |           |          |                              | plain    |             |              | 
+ deadline_raw           | text                     |           |          |                              | extended |             |              | 
+ deadline_precision     | character varying(20)    |           |          |                              | extended |             |              | 
+ status                 | character varying(20)    |           | not null | 'unknown'::character varying | extended |             |              | 
+ source_status_raw      | text                     |           |          |                              | extended |             |              | 
+ collected_at           | timestamp with time zone |           | not null |                              | plain    |             |              | 
+ first_seen_at          | timestamp with time zone |           | not null |                              | plain    |             |              | 
+ last_seen_at           | timestamp with time zone |           | not null |                              | plain    |             |              | 
+ created_at             | timestamp with time zone |           | not null | now()                        | plain    |             |              | 
+ updated_at             | timestamp with time zone |           | not null | now()                        | plain    |             |              | 
+ content_hash           | text                     |           | not null |                              | extended |             |              | 
+ hash_version           | integer                  |           | not null | 1                            | plain    |             |              | 
+ content_version        | integer                  |           | not null | 1                            | plain    |             |              | 
+ last_collection_run_id | uuid                     |           | not null |                              | plain    |             |              | 
+ raw_payload            | jsonb                    |           | not null |                              | extended |             |              | 
+Indexes:
+    "source_listings_pkey" PRIMARY KEY, btree (source_listing_id)
+    "idx_source_listings_deadline" btree (deadline) WHERE deadline IS NOT NULL
+    "idx_source_listings_last_run" btree (last_collection_run_id)
+    "idx_source_listings_last_seen" btree (last_seen_at DESC)
+    "idx_source_listings_source_status" btree (source_name, status)
+    "uq_source_listing_identity" UNIQUE CONSTRAINT, btree (source_name, source_identity_key)
+Check constraints:
+    "chk_categories_array" CHECK (jsonb_typeof(categories) = 'array'::text)
+    "chk_employment_types_array" CHECK (jsonb_typeof(employment_types) = 'array'::text)
+    "chk_experience_range" CHECK (experience_years_min IS NULL OR experience_years_max IS NULL OR experience_years_min <= experience_years_max)
+    "chk_listing_seen_dates" CHECK (first_seen_at <= collected_at AND collected_at = last_seen_at)
+    "chk_listing_storage_dates" CHECK (updated_at >= created_at)
+    "chk_required_skills_array" CHECK (jsonb_typeof(required_skills) = 'array'::text)
+    "chk_salary_range" CHECK (salary_min IS NULL OR salary_max IS NULL OR salary_min <= salary_max)
+    "chk_source_identity_key" CHECK (source_identity_key = ('id:'::text || source_opportunity_id))
+    "chk_work_modes_array" CHECK (jsonb_typeof(work_modes) = 'array'::text)
+    "source_listings_content_hash_check" CHECK (content_hash ~ '^[0-9a-f]{64}$'::text)
+    "source_listings_content_version_check" CHECK (content_version >= 1)
+    "source_listings_currency_check" CHECK (currency::text ~ '^[A-Z]{3}$'::text)
+    "source_listings_deadline_precision_check" CHECK (deadline_precision::text = ANY (ARRAY['exact'::character varying, 'date_only'::character varying, 'relative'::character varying, 'unknown'::character varying]::text[]))
+    "source_listings_experience_level_check" CHECK (experience_level::text = ANY (ARRAY['entry_level'::character varying, 'junior'::character varying, 'mid_level'::character varying, 'senior'::character varying, 'lead'::character varying, 'manager'::character varying, 'executive'::character varying, 'unknown'::character varying]::text[]))
+    "source_listings_experience_years_max_check" CHECK (experience_years_max >= 0::numeric)
+    "source_listings_experience_years_min_check" CHECK (experience_years_min >= 0::numeric)
+    "source_listings_hash_version_check" CHECK (hash_version = 1)
+    "source_listings_opportunity_type_check" CHECK (opportunity_type::text = ANY (ARRAY['job'::character varying, 'internship'::character varying, 'graduate_program'::character varying, 'training'::character varying, 'scholarship'::character varying, 'competition'::character varying, 'hackathon'::character varying, 'freelance'::character varying, 'volunteering'::character varying, 'event'::character varying]::text[]))
+    "source_listings_published_at_precision_check" CHECK (published_at_precision::text = ANY (ARRAY['exact'::character varying, 'date_only'::character varying, 'relative'::character varying, 'unknown'::character varying]::text[]))
+    "source_listings_raw_payload_check" CHECK (jsonb_typeof(raw_payload) = 'object'::text)
+    "source_listings_salary_max_check" CHECK (salary_max >= 0::numeric)
+    "source_listings_salary_min_check" CHECK (salary_min >= 0::numeric)
+    "source_listings_salary_period_check" CHECK (salary_period::text = ANY (ARRAY['hourly'::character varying, 'daily'::character varying, 'weekly'::character varying, 'monthly'::character varying, 'yearly'::character varying, 'project'::character varying, 'unknown'::character varying]::text[]))
+    "source_listings_source_name_check" CHECK (source_name::text = ANY (ARRAY['wuzzuf'::character varying, 'forasna'::character varying, 'egyincs'::character varying, 'itida'::character varying, 'nti'::character varying, 'bayt'::character varying, 'devpost'::character varying, 'un_volunteers'::character varying]::text[]))
+    "source_listings_source_opportunity_id_check" CHECK (btrim(source_opportunity_id) <> ''::text)
+    "source_listings_source_url_check" CHECK (btrim(source_url) <> ''::text)
+    "source_listings_status_check" CHECK (status::text = ANY (ARRAY['active'::character varying, 'expired'::character varying, 'closed'::character varying, 'unknown'::character varying]::text[]))
+    "source_listings_title_check" CHECK (btrim(title) <> ''::text)
+Foreign-key constraints:
+    "source_listings_last_collection_run_id_fkey" FOREIGN KEY (last_collection_run_id) REFERENCES bronze.collection_runs(run_id)
+Referenced by:
+    TABLE "bronze.ingestion_observations" CONSTRAINT "ingestion_observations_source_listing_id_fkey" FOREIGN KEY (source_listing_id) REFERENCES bronze.source_listings(source_listing_id)
+    TABLE "bronze.source_listing_history" CONSTRAINT "source_listing_history_source_listing_id_fkey" FOREIGN KEY (source_listing_id) REFERENCES bronze.source_listings(source_listing_id)
+Access method: heap
+
